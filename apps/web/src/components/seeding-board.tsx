@@ -307,13 +307,17 @@ function MoveForm({
   );
 }
 
+/** Decimals of a score: the ones on a small scale need them to tell players apart. */
+function scoreDigits(method: string) {
+  if (method === "combined") return 3;
+  return method === "points" || method === "mixed" ? 1 : 0;
+}
+
 function scoreText(row: SeedingRow, method: string) {
   const score = row.scores?.[method] ?? null;
   if (score === null) return "—";
-  if (method === "combined") return num(score, 3);
-  if (method === "points") return num(score, 1);
   if (method === "wilson") return `${num(score, 1)} %`;
-  return num(score);
+  return num(score, scoreDigits(method));
 }
 
 function Details({ row, method }: { row: SeedingRow; method: string }) {
@@ -1026,7 +1030,7 @@ function PublicBoard({ view }: { view: PublicSeedingView }) {
                       <td>
                         {row.score === null || row.score === undefined
                           ? "—"
-                          : num(row.score, view.method === "combined" ? 3 : 0)}
+                          : num(row.score, scoreDigits(view.method))}
                       </td>
                     )}
                     {ranking && (

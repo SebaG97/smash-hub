@@ -19,14 +19,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.rankings.methods import (
     bradley_terry,
     elo,
+    field_value,
     glicko1,
+    placement_share,
     weighted_bradley_terry,
     wilson_lower_bound,
 )
 from app.rankings.policy import Policy, period_start, utc
 from app.rankings.service import calculate
 
-ALGORITHM = "seeding-multi-method-v3"
+ALGORITHM = "seeding-multi-method-v4"
 
 METHODS = {
     "combined": dict(
@@ -60,6 +62,13 @@ METHODS = {
         "online al 1 % y los cruces repetidos con el mismo rival suman cada vez menos. Con "
         "pocos sets recientes el valor queda cerca de 1.500.",
     ),
+    "mixed": dict(
+        label="1v1 + posiciones",
+        description="Mezcla el nivel por enfrentamientos (Bradley-Terry ponderado, donde un set "
+        "vale la mitad cada 180 días) con las posiciones en torneos presenciales. Cada torneo "
+        "vale según el nivel de sus inscritos más fuertes, no según cuántos se anotaron. Por "
+        "defecto, 80 % enfrentamientos y 20 % posiciones; el líder de cada parte tiene 100.",
+    ),
     "points": dict(
         label="Puntos por posición",
         description="Estilo circuito: 10·log2(inscritos/posición) por torneo presencial y se suman "
@@ -72,7 +81,15 @@ METHODS = {
     ),
 }
 Method = Literal[
-    "combined", "glicko2", "glicko1", "elo", "bradley_terry", "weighted_bt", "points", "wilson"
+    "combined",
+    "glicko2",
+    "glicko1",
+    "elo",
+    "bradley_terry",
+    "weighted_bt",
+    "mixed",
+    "points",
+    "wilson",
 ]
 
 
@@ -90,6 +107,13 @@ class Parameters(BaseModel):
     # Weighted Bradley-Terry: half-life of a set and weight of an online set.
     half_life_days: float = Field(default=90, gt=0, le=3650)
     online_weight: float = Field(default=0.01, ge=0, le=1)
+    # Mixed (ADR-025): its own Bradley-Terry half-life and prior, so weighted_bt does not
+    # change, plus the best placements weighted by the strength of each field.
+    mixed_placement_weight: float = Field(default=0.2, ge=0, le=1)
+    mixed_half_life_days: float = Field(default=180, gt=0, le=3650)
+    mixed_prior: float = Field(default=0.5, gt=0, le=10)
+    mixed_top_events: int = Field(default=4, ge=1, le=20)
+    mixed_field_top: int = Field(default=8, ge=1, le=64)
     # Rankings only list players with enough sets; seeding keeps every entrant.
     min_sets: int = Field(default=0, ge=0, le=200)
     # Mission 24: rankings ask for offline tournaments played (not sets, which punish
@@ -155,6 +179,8 @@ def compute(
     results = defaultdict(list)  # player -> [(opponent, won)], for the reasons
     other_tags = {}  # tags of opponents who are not entrants
     used_events, offline_events_all = set(), set()
+    fields = defaultdict(set)  # offline event -> everyone with a counted set in it
+    event_start = {}
     for s in sets:
         at = utc(s["played_at"])
         if not start <= at < end:
@@ -176,6 +202,8 @@ def compute(
         used_events.add(s["startgg_event_id"])
         if not s["online"]:
             offline_events_all.add(s["startgg_event_id"])
+            fields[s["startgg_event_id"]].update((a, b))
+            event_start[s["startgg_event_id"]] = min(at, event_start.get(s["startgg_event_id"], at))
         a_won = canon(s["winner_player_id"]) == a
         games.append(
             dict(
@@ -213,6 +241,38 @@ def compute(
     wbt_ratings = weighted_bradley_terry(
         games, end=end, half_life_days=p.half_life_days, online_weight=p.online_weight
     )
+    mixed_bt = weighted_bradley_terry(
+        games,
+        end=end,
+        half_life_days=p.mixed_half_life_days,
+        online_weight=p.online_weight,
+        prior=p.mixed_prior,
+    )
+    # Value of each offline tournament, where 100 is the strongest field of the window.
+    # Guests from other countries count here too: beating that field was just as hard.
+    values = {
+        event: field_value([mixed_bt.get(x, 1500.0) for x in players], top=p.mixed_field_top)
+        for event, players in fields.items()
+    }
+    top_value = max(values.values(), default=1.0)
+    values = {event: 100 * v / top_value for event, v in values.items()}
+
+    def field_placements(pid):
+        """Best placements by strength of the field, fading with age: [(points, event, value)]."""
+        found = []
+        for event, e in events[pid].items():
+            if event not in values or not e["counted"] or not e["entrants"] or not e["placement"]:
+                continue
+            if e["entrants"] < p.placement_min_field or not 1 <= e["placement"] <= e["entrants"]:
+                continue
+            age = (end - event_start[event]).total_seconds() / 86400
+            points = (
+                values[event]
+                * placement_share(e["placement"], e["entrants"])
+                * 0.5 ** (age / p.mixed_half_life_days)
+            )
+            found.append((points, e, values[event]))
+        return sorted(found, key=lambda x: -x[0])[: p.mixed_top_events]
 
     rows = []
     for pid in seeded:
@@ -242,6 +302,7 @@ def compute(
             ),
             key=lambda x: -x[0],
         )[: p.points_top_events]
+        by_field = field_placements(pid)
         sets_total = wins[pid] + losses[pid]
         offline_ev = sum(not e["online"] for e in played)
         recent_ev = sum(e["date"] >= recent_from for e in played)
@@ -299,6 +360,20 @@ def compute(
                 else None,
                 bradley_terry=round(bt_ratings[pid], 1) if pid in bt_ratings else None,
                 weighted_bt=round(wbt_ratings[pid], 1) if pid in wbt_ratings else None,
+                mixed_bt=round(mixed_bt[pid], 1) if pid in mixed_bt else None,
+                # Fewer than `mixed_top_events` tournaments: the missing ones add 0.
+                field_points=round(sum(x for x, _, _ in by_field) / p.mixed_top_events, 2),
+                field_events=[
+                    dict(
+                        placement=e["placement"],
+                        entrants=e["entrants"],
+                        tournament=e["name"],
+                        date=e["date"].date().isoformat(),
+                        value=round(value),
+                        score=round(x, 1),
+                    )
+                    for x, e, value in by_field
+                ],
                 points=round(sum(x for x, _ in candidates), 1) if candidates else None,
                 points_events=[
                     dict(
@@ -344,6 +419,21 @@ def compute(
                 4,
             )
 
+    # Each part of "mixed" is scaled so its best eligible player has 100.
+    pool = [r for r in rows if r["eligible"] and r["mixed_bt"] is not None]
+    best_bt = max((r["mixed_bt"] - 1500 for r in pool), default=0)
+    best_field = max((r["field_points"] for r in pool), default=0)
+    for r in rows:
+        if r["mixed_bt"] is None:
+            r["mixed"] = r["mixed_h2h"] = r["mixed_placements"] = None
+            continue
+        h2h = 100 * (r["mixed_bt"] - 1500) / (best_bt if best_bt > 0 else 1)
+        place = 100 * r["field_points"] / (best_field if best_field > 0 else 1)
+        r["mixed_h2h"], r["mixed_placements"] = round(h2h, 1), round(place, 1)
+        r["mixed"] = round(
+            (1 - p.mixed_placement_weight) * h2h + p.mixed_placement_weight * place, 2
+        )
+
     keys = dict(
         combined="combined",
         glicko2="conservative",
@@ -351,6 +441,7 @@ def compute(
         elo="elo",
         bradley_terry="bradley_terry",
         weighted_bt="weighted_bt",
+        mixed="mixed",
         points="points",
         wilson="wilson",
     )
@@ -557,6 +648,38 @@ def _reasons(r, p, context, method):
             "veces con el mismo rival suma cada vez menos. Con pocos sets recientes, el "
             f"puntaje queda cerca de 1.500. Queda {rank}.º."
         )
+    elif method == "mixed":
+        share = p.mixed_placement_weight
+        reasons.append(
+            f"Puntaje: {_num(r['mixed'], 1)}. Mezcla a quién le ganó y con quién perdió "
+            f"({_num((1 - share) * 100)} %: {_num(r['mixed_h2h'], 1)} puntos) y sus posiciones "
+            f"en torneos ({_num(share * 100)} %: {_num(r['mixed_placements'], 1)} puntos). En "
+            f"cada parte, el mejor del ranking tiene 100. Queda {rank}.º."
+        )
+        reasons.append(
+            f"Enfrentamientos: {_num(r['mixed_bt'])} en Bradley-Terry, donde 1.500 es la "
+            "referencia. Importa el nivel de cada rival, no solo ganar muchos sets. Cada "
+            f"{_num(p.mixed_half_life_days)} días un set vale la mitad, y jugar muchas veces "
+            "con el mismo rival suma cada vez menos."
+        )
+        if r["field_events"]:
+            reasons.append(
+                "Posiciones: cada torneo vale según el nivel de sus inscritos más fuertes "
+                "(el más fuerte del período vale 100), y los resultados viejos valen menos. "
+                f"Se promedian sus {p.mixed_top_events} mejores, y si tiene menos, los que "
+                "faltan cuentan como 0. Los que cuentan: "
+                + ", ".join(
+                    f"{e['placement']}.º de {e['entrants']} en {e['tournament']} "
+                    f"(vale {e['value']}, le dio {_num(e['score'], 1)})"
+                    for e in r["field_events"]
+                )
+                + "."
+            )
+        else:
+            reasons.append(
+                f"No tiene posiciones en torneos presenciales de {p.placement_min_field} o "
+                "más inscritos, así que esa parte cuenta como 0."
+            )
     elif method == "points":
         if r["points"] is None:
             reasons.append(

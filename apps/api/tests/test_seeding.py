@@ -98,6 +98,92 @@ def test_compute_orders_explains_and_respects_window_and_merges():
     assert "played_events" not in ace
 
 
+def two_scenes():
+    """Player "star" wins every event of a weak scene but loses when the scenes meet;
+    "pro" sits third in a strong scene. Same field sizes everywhere."""
+    strong, weak = ["top", "second", "pro", "s4", "s5"], ["star", "w2", "w3", "w4", "w5"]
+    sets, n = [], 0
+    for week in range(8):
+        for scene, players in (("strong", strong), ("weak", weak)):
+            for i, w in enumerate(players):
+                for j in range(i + 1, len(players)):
+                    n += 1
+                    places, event = (i + 1, j + 1), f"{scene}{week}"
+                    sets.append(a_set(n, w, players[j], day=7 * week, event=event, places=places))
+    final = [("top", "star"), ("pro", "star"), ("s4", "star"), ("s5", "w2"), ("s4", "w3")]
+    place = dict(top=1, pro=3, s4=4, s5=5, star=9, w2=9, w3=9)
+    for w, lo in final:
+        n += 1
+        sets.append(a_set(n, w, lo, day=60, event="major", places=(place[w], place[lo])))
+    return [dict(player_id=x, gamer_tag=x) for x in strong + weak], sets
+
+
+def mixed_rows(parameters=None, sets=None, **kwargs):
+    entrants, default = two_scenes()
+    rows, _ = compute(
+        entrants,
+        default if sets is None else sets,
+        merges={},
+        duplicates={},
+        window_start=START,
+        window_end=EVENT,
+        parameters=parameters or Parameters(method="mixed"),
+        **kwargs,
+    )
+    return {r["player_id"]: r for r in rows}
+
+
+def test_mixed_values_the_level_of_the_rivals_and_not_easy_titles():
+    rows = mixed_rows()
+    star, pro = rows["star"], rows["pro"]
+    assert star["win_rate"] > pro["win_rate"]
+    # "points" only looks at the number of entrants, so easy titles win there.
+    assert star["ranks"]["points"] < pro["ranks"]["points"]
+    assert pro["ranks"]["mixed"] < star["ranks"]["mixed"]
+    value = {e["tournament"]: e["value"] for r in rows.values() for e in r["field_events"]}
+    assert value["T strong7"] > value["T weak7"]
+    # 80/20 by default, and the best of each part has 100.
+    assert pro["mixed"] == pytest.approx(
+        0.8 * pro["mixed_h2h"] + 0.2 * pro["mixed_placements"], abs=0.1
+    )
+    assert max(r["mixed_h2h"] for r in rows.values()) == 100
+    assert max(r["mixed_placements"] for r in rows.values()) == 100
+    assert pro["reasons"][1].startswith("Puntaje:") and "80 %" in pro["reasons"][1]
+    assert any(x.startswith("Posiciones:") and "T strong7" in x for x in pro["reasons"])
+
+
+def test_mixed_parameters_do_not_move_the_other_methods():
+    base = mixed_rows()
+    other = mixed_rows(
+        Parameters(
+            method="mixed",
+            mixed_placement_weight=0,
+            mixed_half_life_days=30,
+            mixed_prior=2,
+            mixed_top_events=1,
+        )
+    )
+    for pid, row in base.items():
+        for method, score in row["scores"].items():
+            if method != "mixed":
+                assert other[pid]["scores"][method] == score
+        assert other[pid]["mixed"] == pytest.approx(other[pid]["mixed_h2h"], abs=0.1)
+
+
+def test_mixed_handles_missing_placements_online_sets_and_guests():
+    _, sets = two_scenes()
+    rows = mixed_rows(sets=[dict(s, online=True) for s in sets])
+    assert all(r["field_points"] == 0 and not r["field_events"] for r in rows.values())
+    assert any("cuenta como 0" in x for x in rows["top"]["reasons"])
+    unplaced = mixed_rows(sets=[dict(s, p1_placement=None, p2_placement=None) for s in sets])
+    assert all(r["mixed_placements"] == 0 for r in unplaced.values())
+    # A guest has no place, and the scale starts from the best local player.
+    guests = mixed_rows(foreign={"top"})
+    assert "mixed" not in guests["top"]["ranks"] and guests["top"]["scores"]["mixed"] is None
+    assert max(r["mixed_h2h"] for p, r in guests.items() if p != "top") == 100
+    assert all(r["mixed"] is None for r in mixed_rows(sets=[]).values())
+
+
 def test_duplicates_are_excluded_and_overrides_pin_seeds():
     rows, _ = compute(
         ENTRANTS, dataset(), merges={}, duplicates={"5": "1"}, window_start=START, window_end=EVENT
@@ -406,6 +492,7 @@ def test_method_choice_is_official_and_survives_recalculation(project):
             "elo",
             "bradley_terry",
             "weighted_bt",
+            "mixed",
             "points",
             "wilson",
         }

@@ -25,7 +25,9 @@ from app.rankings.methods import (
 from app.rankings.policy import Policy, period_start, utc
 from app.rankings.service import calculate
 
-EVALUATED = ("glicko2", "glicko1", "elo", "bradley_terry", "weighted_bt")
+# "mixed_h2h" is the head-to-head part of "mixed": the full score orders players but does
+# not give a probability.
+EVALUATED = ("glicko2", "glicko1", "elo", "bradley_terry", "weighted_bt", "mixed_h2h")
 COIN_FLIP = math.log(2)
 
 
@@ -72,6 +74,13 @@ def _predictors(train, at, parameters):
         half_life_days=parameters.half_life_days,
         online_weight=parameters.online_weight,
     )
+    mixed = weighted_bradley_terry(
+        train,
+        end=at,
+        half_life_days=parameters.mixed_half_life_days,
+        online_weight=parameters.online_weight,
+        prior=parameters.mixed_prior,
+    )
 
     def glicko(table):
         return lambda a, b: (
@@ -89,6 +98,7 @@ def _predictors(train, at, parameters):
         elo=scale(el),
         bradley_terry=scale(bt),
         weighted_bt=scale(wbt),
+        mixed_h2h=scale(mixed),
     )
 
 

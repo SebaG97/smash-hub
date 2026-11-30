@@ -82,6 +82,19 @@ def test_repeated_rival_counts_less_than_many_rivals():
     assert ratings["t"] > ratings["f"]
 
 
+def test_field_value_and_placement_share():
+    from app.rankings.methods import field_value, placement_share
+
+    assert field_value([1500]) == 1
+    assert field_value([]) == 0
+    assert field_value([1900] * 2) > field_value([1500] * 8)
+    # Only the strongest players count: more weak entrants add nothing.
+    assert field_value([1700] * 8 + [1400] * 50) == pytest.approx(field_value([1700] * 8))
+    assert placement_share(1, 32) == 1
+    assert placement_share(8, 32) == pytest.approx(0.4)
+    assert placement_share(32, 32) == placement_share(1, 1) == 0
+
+
 def test_backtest_scores_every_method_on_the_same_sets():
     from app.seeding.engine import Parameters
     from app.seeding.evaluation import EVALUATED, backtest

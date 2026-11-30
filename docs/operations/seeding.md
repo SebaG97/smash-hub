@@ -88,3 +88,16 @@ Cada cambio queda en el registro y el cálculo se rehace al instante. Los comand
 
 - Hay un séptimo método, **Glicko-1** (Glickman 1999): rating con incertidumbre que crece con la inactividad, sin la volatilidad de Glicko-2, en períodos semanales. Se ordena por rating − 2·RD.
 - Al recalcular un seeding, la casilla **«Quitar los ajustes manuales»** borra todos los movimientos a mano y deja a cada jugador en el puesto del cálculo. Queda en el registro como `reset_all`. Sin la casilla, los ajustes se conservan como antes.
+
+## Método «1v1 + posiciones» (ADR-025)
+
+Mezcla 80 % de enfrentamientos y 20 % de posiciones, y cada torneo vale según el nivel de sus 8 jugadores más fuertes. Para usarlo en un ranking:
+
+1. Entrar a `/rankings/<slug>` con la clave y elegir **1v1 + posiciones** en «Ver con el método».
+2. Si avisa que no hay datos, pulsar **Recalcular ahora**. Se calcula el método nuevo y el oficial sigue siendo el mismo.
+3. Revisar la vista previa y abrir a los jugadores para ver por qué quedaron en ese puesto.
+4. **Usar como método oficial** lo publica. Para volver atrás, elegir el método anterior y usar el mismo botón.
+
+El resumen mensual se calcula siempre con el método oficial, así que al cambiarlo también cambian los puestos de los meses anteriores.
+
+`python -m app.cli.seeding evaluate --slug <slug>` mide la parte de enfrentamientos como `mixed_h2h`. El puntaje completo ordena a los jugadores, pero no da probabilidades, por eso no se evalúa.

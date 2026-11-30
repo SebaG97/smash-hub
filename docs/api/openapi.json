@@ -12514,6 +12514,7 @@
               "elo",
               "bradley_terry",
               "weighted_bt",
+              "mixed",
               "points",
               "wilson"
             ],
@@ -12547,6 +12548,41 @@
             "minimum": 0.0,
             "title": "Online Weight",
             "default": 0.01
+          },
+          "mixed_placement_weight": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Mixed Placement Weight",
+            "default": 0.2
+          },
+          "mixed_half_life_days": {
+            "type": "number",
+            "maximum": 3650.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Mixed Half Life Days",
+            "default": 180
+          },
+          "mixed_prior": {
+            "type": "number",
+            "maximum": 10.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Mixed Prior",
+            "default": 0.5
+          },
+          "mixed_top_events": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Mixed Top Events",
+            "default": 4
+          },
+          "mixed_field_top": {
+            "type": "integer",
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Mixed Field Top",
+            "default": 8
           },
           "min_sets": {
             "type": "integer",
@@ -13174,6 +13210,7 @@
                   "elo",
                   "bradley_terry",
                   "weighted_bt",
+                  "mixed",
                   "points",
                   "wilson"
                 ]

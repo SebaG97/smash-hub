@@ -105,6 +105,24 @@ def weighted_bradley_terry(
     return bradley_terry(games, prior=prior, weights=weights, **kwargs)
 
 
+def field_value(strengths, *, top=8):
+    """How strong a tournament's field was, from Bradley-Terry strengths (1500 scale).
+
+    Adds up its ``top`` strongest players (a 1500 player is worth 1, and 400 points more
+    are worth ten times that). The square root keeps one huge event with strong guests
+    from deciding everything. Neither the city nor the number of entrants counts.
+    """
+    best = sorted(strengths, reverse=True)[:top]
+    return math.sqrt(sum(10 ** ((x - 1500) / 400) for x in best))
+
+
+def placement_share(placement, entrants):
+    """Share of a tournament's value a place earns: 1 for winning, 0 for finishing last."""
+    if entrants < 2:
+        return 0.0
+    return max(math.log2(entrants / placement), 0.0) / math.log2(entrants)
+
+
 def elo_probability(rating_a, rating_b):
     """P(A beats B) on the Elo scale; exact for Elo and for Bradley-Terry as returned here."""
     return 1 / (1 + 10 ** ((rating_b - rating_a) / 400))

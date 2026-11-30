@@ -264,6 +264,7 @@ export type SeedingRow = {
   elo: number | null;
   bradley_terry: number | null;
   weighted_bt?: number | null;
+  mixed?: number | null;
   points: number | null;
   win_rate: number | null;
   wilson: number | null;
