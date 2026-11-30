@@ -3,6 +3,7 @@ import path from "node:path";
 import { ImageResponse } from "next/og";
 import { characterColor, characterKey } from "./characters";
 import { render, type RenderWidth } from "./renders";
+import { tournamentArt, type TournamentBrand } from "./og-tournament-art";
 import { apiBase } from "./origin";
 
 export { apiBase };
@@ -353,10 +354,13 @@ export async function shareImage(
     subtitle,
     rows,
     uploads = new Map(),
+    tournament,
   }: {
     title: string;
     subtitle: string;
     rows: OgRow[];
+    /** Logo and banner of the tournament, for the header of its results. */
+    tournament?: TournamentBrand;
     /** Pictures organizers uploaded, by row index; they replace the render. */
     uploads?: Map<number, Art>;
   },
@@ -366,16 +370,21 @@ export async function shareImage(
   const podium = rows.slice(0, 3);
   const cards = rows.slice(3, 8);
   const small = rows.slice(8, 12);
-  const [fontData, logo, podiumArt, cardArt, smallIcons] = await Promise.all([
-    displayFont(),
-    inline("smashclublogo.jpg"),
-    Promise.all(podium.map((r, i) => pick(i, () => art(r, 640)))),
-    Promise.all(cards.map((r, i) => pick(i + 3, () => art(r, 320)))),
-    Promise.all(small.map((r, i) => pick(i + 8, () => stock(r)))),
-  ]);
+  const [fontData, logo, art12, podiumArt, cardArt, smallIcons] =
+    await Promise.all([
+      displayFont(),
+      inline("smashclublogo.jpg"),
+      tournamentArt(tournament, { width: 1080, height: 153 }, 100),
+      Promise.all(podium.map((r, i) => pick(i, () => art(r, 640)))),
+      Promise.all(cards.map((r, i) => pick(i + 3, () => art(r, 320)))),
+      Promise.all(small.map((r, i) => pick(i + 8, () => stock(r)))),
+    ]);
+  // Next to the tournament's logo, long names get smaller instead of running into it.
+  const room = art12.logo ? INNER - 84 - art12.logo.width - 2 * 22 : 0;
   return new ImageResponse(
     <div
       style={{
+        position: "relative",
         width: "100%",
         height: "100%",
         display: "flex",
@@ -386,7 +395,23 @@ export async function shareImage(
         fontFamily: fontData ? "Display" : undefined,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+      {art12.background && (
+        <img
+          src={art12.background.src}
+          width={art12.background.width}
+          height={art12.background.height}
+          style={{ position: "absolute", top: 0, left: 0 }}
+          alt=""
+        />
+      )}
+      <div
+        style={{
+          position: "relative",
+          display: "flex",
+          alignItems: "center",
+          gap: 22,
+        }}
+      >
         {logo && (
           <img
             src={logo}
@@ -396,16 +421,49 @@ export async function shareImage(
             alt=""
           />
         )}
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", fontSize: 56, lineHeight: 1 }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            ...(room ? { width: room } : {}),
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              fontSize: room
+                ? Math.min(56, Math.floor(room / (title.length * 0.5)))
+                : 56,
+              lineHeight: 1,
+            }}
+          >
             {title}
           </div>
           <div
-            style={{ display: "flex", fontSize: 26, color: ASH, marginTop: 6 }}
+            style={{
+              display: "flex",
+              fontSize: 26,
+              color: art12.background ? BONE : ASH,
+              marginTop: 6,
+            }}
           >
             {subtitle}
           </div>
         </div>
+        {art12.logo && (
+          <img
+            src={art12.logo.src}
+            width={art12.logo.width}
+            height={art12.logo.height}
+            style={{
+              position: "absolute",
+              right: 0,
+              top: Math.round((88 - art12.logo.height) / 2),
+              borderRadius: 12,
+            }}
+            alt=""
+          />
+        )}
       </div>
       <div style={{ display: "flex", gap: 16, marginTop: 20, height: 520 }}>
         {podium[0] && (

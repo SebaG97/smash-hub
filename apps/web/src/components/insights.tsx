@@ -549,6 +549,7 @@ export function TournamentSummaryBlock({
             endpoint={`/og/tournament/${id}${event ? `?event=${event}` : ""}`}
             filename={`top-${id}${event ? `-${event.slice(0, 8)}` : ""}.png`}
             label="Descargar imagen del top"
+            tournamentLogo
             rowsPath={`insights/tournaments/${id}?limit=12${query}`}
           />
           <TournamentSocial

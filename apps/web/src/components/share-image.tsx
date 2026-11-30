@@ -34,16 +34,19 @@ function thumbnail(main?: Main) {
  * image only, never stored.
  */
 export function ShareImage({
-  endpoint,
+  endpoint: base,
   filename,
   label,
   rows,
   rowsPath,
   onCostume,
+  tournamentLogo = false,
 }: {
   endpoint: string;
   filename: string;
   label: string;
+  /** The image carries the tournament's logo, so offer to hide it. */
+  tournamentLogo?: boolean;
   rows?: ShareRow[];
   /** API path whose `top` lists the rows, fetched when the editor opens. */
   rowsPath?: string;
@@ -52,7 +55,11 @@ export function ShareImage({
 }) {
   const admin = useAdmin();
   const [open, setOpen] = useState(false);
+  const [logo, setLogo] = useState(true);
   if (!admin) return null;
+  const endpoint = logo
+    ? base
+    : `${base}${base.includes("?") ? "&" : "?"}logo=0`;
   return (
     <div className="share-image">
       <p className="home-more">
@@ -67,6 +74,16 @@ export function ShareImage({
         >
           {open ? "Cerrar personalización" : "Personalizar imagen"}
         </button>
+        {tournamentLogo && (
+          <label>
+            <input
+              type="checkbox"
+              checked={logo}
+              onChange={(e) => setLogo(e.target.checked)}
+            />{" "}
+            Mostrar el logo del torneo
+          </label>
+        )}
       </p>
       {open && (
         <Editor
@@ -99,6 +116,8 @@ function Editor({
   const [files, setFiles] = useState<Record<number, File>>({});
   const [previews, setPreviews] = useState<Record<number, string>>({});
   const [result, setResult] = useState<string | null>(null);
+  // What the result was made with: it is stale once the logo option changes.
+  const [madeWith, setMadeWith] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Costumes saved from here, shown before the page reloads its rows.
@@ -189,6 +208,7 @@ function Editor({
     if (!r.ok)
       return setError((await r.text()) || "No se pudo generar la imagen.");
     setResult(URL.createObjectURL(await r.blob()));
+    setMadeWith(endpoint);
   }
 
   if (!given && rowsPath && loaded === null)
@@ -277,7 +297,7 @@ function Editor({
         </button>
       </p>
       {error && <p role="alert">{error}</p>}
-      {result && (
+      {result && madeWith === endpoint && (
         <figure className="share-result">
           <img src={result} alt="Vista previa de la imagen personalizada" />
           <figcaption>

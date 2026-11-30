@@ -10,7 +10,7 @@ type Top = {
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Top 12 of a tournament's main event. */
+/** Top 12 of a tournament's main event. ?logo=0 hides the tournament's logo. */
 export async function GET(request: Request, { params }: Params) {
   return tournamentImage(request, (await params).id);
 }
@@ -63,5 +63,9 @@ async function tournamentImage(
       detail: t.seed ? `seed ${t.seed}` : undefined,
     })),
     uploads,
+    tournament: {
+      images: tournament.images,
+      logo: new URL(request.url).searchParams.get("logo") !== "0",
+    },
   });
 }

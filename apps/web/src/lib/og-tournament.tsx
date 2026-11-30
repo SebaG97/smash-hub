@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ImageResponse } from "next/og";
 import { characterColor } from "./characters";
 import { brand, renderArt, stockIcon, type Art } from "./og";
+import { tournamentArt, type TournamentBrand } from "./og-tournament-art";
 import {
   FORMATS,
   type CardKey,
@@ -357,13 +358,21 @@ function Row({
   );
 }
 
-function Muted({ text, size }: { text: string; size: number }) {
+function Muted({
+  text,
+  size,
+  color = brand.ash,
+}: {
+  text: string;
+  size: number;
+  color?: string;
+}) {
   return (
     <div
       style={{
         display: "flex",
         fontSize: size,
-        color: brand.ash,
+        color,
         whiteSpace: "nowrap",
         overflow: "hidden",
       }}
@@ -1849,7 +1858,7 @@ export async function tournamentCard(
   key: CardKey,
   title: string,
   format: Format,
-  options: { under?: boolean } = {},
+  options: { under?: boolean; brand?: TournamentBrand } = {},
 ) {
   const { width, height } = FORMATS[format];
   const wide = format === "wide";
@@ -1863,15 +1872,22 @@ export async function tournamentCard(
     width: width - 2 * padX,
     height: height - 2 * padY - header - footer - 2 * gap,
   };
-  const [fontData, logo, content] = await Promise.all([
+  const [fontData, logo, art, content] = await Promise.all([
     brand.font(),
     brand.logo(),
+    tournamentArt(
+      options.brand,
+      { width, height: padY + header + gap },
+      header,
+    ),
     BODIES[key](d, { format, wide, body, under: Boolean(options.under) }),
   ]);
   const name = d.tournament.name;
+  const room = body.width - 120 - (art.logo ? art.logo.width + 24 : 0);
   return new ImageResponse(
     <div
       style={{
+        position: "relative",
         width: "100%",
         height: "100%",
         display: "flex",
@@ -1884,8 +1900,18 @@ export async function tournamentCard(
         fontFamily: fontData ? "Display" : undefined,
       }}
     >
+      {art.background && (
+        <img
+          src={art.background.src}
+          width={art.background.width}
+          height={art.background.height}
+          style={{ position: "absolute", top: 0, left: 0 }}
+          alt=""
+        />
+      )}
       <div
         style={{
+          position: "relative",
           display: "flex",
           alignItems: "center",
           gap: 24,
@@ -1906,7 +1932,7 @@ export async function tournamentCard(
             display: "flex",
             flexDirection: "column",
             gap: 6,
-            width: body.width - 120,
+            width: room,
           }}
         >
           <div
@@ -1923,7 +1949,7 @@ export async function tournamentCard(
           <div
             style={{
               display: "flex",
-              fontSize: fitText(name, 58, body.width - 120),
+              fontSize: fitText(name, 58, room),
               lineHeight: 1,
               whiteSpace: "nowrap",
               overflow: "hidden",
@@ -1931,8 +1957,26 @@ export async function tournamentCard(
           >
             {name}
           </div>
-          <Muted text={subtitle(d)} size={26} />
+          <Muted
+            text={subtitle(d)}
+            size={fitText(subtitle(d), 26, room)}
+            color={art.background ? brand.bone : brand.ash}
+          />
         </div>
+        {art.logo && (
+          <img
+            src={art.logo.src}
+            width={art.logo.width}
+            height={art.logo.height}
+            style={{
+              position: "absolute",
+              right: 0,
+              top: Math.round((header - art.logo.height) / 2),
+              borderRadius: 14,
+            }}
+            alt=""
+          />
+        )}
       </div>
       <div style={{ display: "flex", width: body.width, height: body.height }}>
         {content}

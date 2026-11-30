@@ -75,6 +75,7 @@ function Panel({ id, event }: { id: string; event: string | null }) {
   const [failed, setFailed] = useState(false);
   const [format, setFormat] = useState<Format>("portrait");
   const [under, setUnder] = useState(false);
+  const [logo, setLogo] = useState(true);
   const [shown, setShown] = useState<Record<string, boolean>>({});
   // Bumped after a costume change so previews and downloads skip the cache.
   const [version, setVersion] = useState(0);
@@ -111,6 +112,7 @@ function Panel({ id, event }: { id: string; event: string | null }) {
     const query = new URLSearchParams({ format });
     if (event) query.set("event", event);
     if (key === "seeds" && under) query.set("under", "1");
+    if (!logo) query.set("logo", "0");
     if (version) query.set("v", String(version));
     return `/og/tournament/${id}/${key}?${query}`;
   };
@@ -189,6 +191,14 @@ function Panel({ id, event }: { id: string; event: string | null }) {
             onChange={(e) => setUnder(e.target.checked)}
           />{" "}
           En «Por encima de su seed», sumar a los que terminaron por debajo
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={logo}
+            onChange={(e) => setLogo(e.target.checked)}
+          />{" "}
+          Mostrar el logo del torneo
         </label>
         <button
           type="button"

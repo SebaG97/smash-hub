@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   PlayerAchievements,
   RecordsPage,
@@ -174,6 +174,14 @@ it("summarizes a tournament with its share image for organizers", async () => {
   expect(
     await screen.findByRole("link", { name: "Descargar imagen del top" }),
   ).toHaveAttribute("href", "/og/tournament/t1");
+  const logo = screen.getByRole("checkbox", {
+    name: "Mostrar el logo del torneo",
+  });
+  expect(logo).toBeChecked();
+  fireEvent.click(logo);
+  expect(
+    screen.getByRole("link", { name: "Descargar imagen del top" }),
+  ).toHaveAttribute("href", "/og/tournament/t1?logo=0");
   expect(screen.getByText("seed 4, terminó 1.º")).toBeInTheDocument();
   expect(screen.queryByText("Sorpresas")).not.toBeInTheDocument();
   clearAdmin();
