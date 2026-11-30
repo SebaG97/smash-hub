@@ -327,6 +327,16 @@ describe("seeding board", () => {
       "href",
       expect.stringMatching(/^\/og\/ranking\/cs\/mes\?month=\d{4}-\d{2}$/),
     );
+    expect(
+      screen.getByRole("link", {
+        name: "Descargar ranking del mes (horizontal)",
+      }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringMatching(
+        /^\/og\/ranking\/cs\/mes\?month=\d{4}-\d{2}&format=wide$/,
+      ),
+    );
     fireEvent.click(screen.getByRole("tab", { name: "Ranking" }));
     fireEvent.click(
       screen.getByRole("button", {

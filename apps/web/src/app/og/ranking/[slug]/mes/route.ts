@@ -27,10 +27,15 @@ function day(value: string) {
   });
 }
 
-/** The whole ranking at the end of a month (?month=YYYY-MM), for social media. */
+/**
+ * The ranking at the end of a month (?month=YYYY-MM), for social media. Tall by default;
+ * ?format=wide is horizontal and fits more players.
+ */
 export async function GET(request: Request, { params }: Params) {
   const { slug } = await params;
-  const month = new URL(request.url).searchParams.get("month");
+  const search = new URL(request.url).searchParams;
+  const month = search.get("month");
+  const format = search.get("format") === "wide" ? "wide" : "tall";
   const query = month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : "";
   const d: Monthly | null = await fetch(
     `${apiBase(request)}/seeding/${encodeURIComponent(slug)}/monthly${query}`,
@@ -48,13 +53,16 @@ export async function GET(request: Request, { params }: Params) {
     wins: r.wins,
     losses: r.losses,
   }));
-  return monthlyRankingImage({
-    title: d.name,
-    label: `Al cierre de ${d.label}`,
-    requirements: `Torneos presenciales del ${day(d.window_start)} al ${day(
-      d.window_end,
-    )} (${d.events}) · ${entry(d)} · método ${d.method_label}`,
-    highlights: highlights(d, rows),
-    rows,
-  });
+  return monthlyRankingImage(
+    {
+      title: d.name,
+      label: `Al cierre de ${d.label}`,
+      requirements: `Torneos presenciales del ${day(d.window_start)} al ${day(
+        d.window_end,
+      )} (${d.events}) · ${entry(d)} · método ${d.method_label}`,
+      highlights: highlights(d, rows),
+      rows,
+    },
+    format,
+  );
 }

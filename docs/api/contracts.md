@@ -232,7 +232,7 @@ Los prefijos se comparan sin mayúsculas, espacios repetidos, barras ni corchete
 
 `GET /api/v1/seeding/{slug}/monthly?month=YYYY-MM` (solo rankings; público si está publicado) recalcula el ranking dos veces, sin guardar nada y con los parámetros oficiales: con los sets jugados hasta el fin de ese mes (hora de Asunción) y hasta el fin del mes anterior. Devuelve `{name, month, label, months, window_start, window_end, method, method_label, min_sets, min_events, active_days, events, sets, compared, left, rows}`. Cada fila es `{place, previous, change (positivo = subió), new (entró este mes), player_id, gamer_tag, prefix, wins, losses, sets, mains}`. `left` es cuántos estaban el mes anterior y ya no. Sin `month` usa el último mes con resultados descargados. Los meses van del inicio del ranking hasta la última descarga, sin pasar la fecha del ranking. 422 con un mes fuera del período.
 
-La web genera la imagen en `/og/ranking/{slug}/mes?month=YYYY-MM` (PNG 1080×1350): todo el ranking en dos columnas (hasta 64 jugadores) con puesto, cambio (+ verde, − rojo, «NUEVO» dorado), ícono del main, prefijo, tag y récord; arriba los requisitos (período, torneos, mínimo de sets, método) y abajo los destacados del mes (mayor subida, quiénes entran y cuántos salen).
+La web genera la imagen en `/og/ranking/{slug}/mes?month=YYYY-MM` (PNG 1080×1350): todo el ranking en dos columnas (hasta 64 jugadores) con puesto, cambio (+ verde, − rojo, «NUEVO» dorado), ícono del main, prefijo, tag y récord; arriba los requisitos (período, torneos, mínimo de sets, método) y abajo los destacados del mes (mayor subida, quiénes entran y cuántos salen). Con `&format=wide` es horizontal (1920×1080): 3 columnas, o 4 si hay más de 60 jugadores, y entran hasta 104.
 
 ## Brackets (Misión 25)
 
@@ -266,7 +266,7 @@ La web muestra un aviso en la portada y la página `/en-vivo/{slug}`, que se act
 
 ## Imagen del jugador del mes (Misión 28)
 
-Cada resultado de `player_of_month` agrega `wins`: hasta 3 jugadores vencidos con mejor seed, `[{tag, seed}]`, de la mayor sorpresa a la menor y sin repetir. La web genera en `/og/jugador-del-mes?month=YYYY-MM` (sin mes, el último) un PNG de 1080×1350 con un panel por región: render del main, prefijo, tag, puntos, qué hizo en cada torneo y quiénes le siguen. Los admins lo descargan y pueden reemplazar el render por una imagen propia, igual que en las otras imágenes.
+Cada resultado de `player_of_month` agrega `wins`: hasta 3 jugadores vencidos con mejor seed, `[{tag, seed}]`, de la mayor sorpresa a la menor y sin repetir. La web genera en `/og/jugador-del-mes?month=YYYY-MM` (sin mes, el último) un PNG de 1080×1350 con un panel por región: render del main, prefijo, tag, puntos, qué hizo en cada torneo y quiénes le siguen. Si los invitados de otro país cambian su puesto, dice «1.º entre los locales» y, aparte, «5.º de 103 en general»; si cambian su seed, muestra los dos. Los admins lo descargan y pueden reemplazar el render por una imagen propia, igual que en las otras imágenes.
 
 ## Seeding por pools (Misión 29)
 

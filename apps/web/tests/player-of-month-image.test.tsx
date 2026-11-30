@@ -60,6 +60,7 @@ it("explains a result in words", () => {
     }),
   ).toEqual({
     title: "3.º de 16 en SaN's 10 (2026)",
+    overall: "",
     facts: "Era seed 10 · 4 sorpresas",
     beaten: "Le ganó a Nhorko (seed 2), Sapphire (seed 6) y Cry (seed 7)",
   });
@@ -71,7 +72,43 @@ it("explains a result in words", () => {
       seed: null,
       upsets: 1,
     }),
-  ).toEqual({ title: "1.º en Copa", facts: "1 sorpresa", beaten: "" });
+  ).toEqual({
+    title: "1.º en Copa",
+    overall: "",
+    facts: "1 sorpresa",
+    beaten: "",
+  });
+});
+
+it("tells the place among locals from the one in the bracket", () => {
+  const result = {
+    tournament: "Center Stage 2026",
+    placement: 1,
+    entrants: 103,
+    seed: 12,
+    overall_placement: 5,
+    overall_seed: 19,
+    upsets: 3,
+  };
+  expect(resultLines(result)).toEqual({
+    title: "1.º entre los locales en Center Stage 2026",
+    overall: "5.º de 103 en general",
+    facts: "Seed 12 entre los locales (19 en general) · 3 sorpresas",
+    beaten: "",
+  });
+  // Guests can move only one of the two numbers.
+  expect(resultLines({ ...result, overall_placement: 1 })).toMatchObject({
+    title: "1.º de 103 en Center Stage 2026",
+    overall: "",
+    facts: "Seed 12 entre los locales (19 en general) · 3 sorpresas",
+  });
+  expect(resultLines({ ...result, overall_seed: 12 })).toMatchObject({
+    overall: "5.º de 103 en general",
+    facts: "Era seed 12 · 3 sorpresas",
+  });
+  expect(resultLines({ ...result, entrants: null }).overall).toBe(
+    "5.º en general",
+  );
 });
 
 it("offers the image to organizers only", () => {

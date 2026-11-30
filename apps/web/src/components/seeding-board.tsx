@@ -863,6 +863,13 @@ function MonthlyImage({
       >
         Descargar ranking del mes
       </a>
+      <a
+        className="primary-button"
+        href={`/og/ranking/${view.slug}/mes?month=${month}&format=wide`}
+        download={`${view.slug}-${month}-horizontal.png`}
+      >
+        Descargar ranking del mes (horizontal)
+      </a>
     </p>
   );
 }

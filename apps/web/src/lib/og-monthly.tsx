@@ -23,7 +23,31 @@ export type MonthlyData = {
 
 const UP = "#4caf50";
 const DOWN = "#e05545";
-const PER_COLUMN = 32;
+
+export type MonthlyFormat = "tall" | "wide";
+
+/**
+ * Size and columns of the table: tall (1080×1350) has two columns and up to 64 players;
+ * wide (1920×1080) has three or four and fits up to 104.
+ */
+export function monthlyLayout(players: number, format: MonthlyFormat = "tall") {
+  const wide = format === "wide";
+  const shown = Math.min(players, wide ? 104 : 64);
+  const columns = wide ? (shown > 60 ? 4 : 3) : 2;
+  const perColumn = Math.max(Math.ceil(shown / columns), 1);
+  const gap = wide ? 20 : 24;
+  const width = wide ? 1920 : 1080;
+  return {
+    width,
+    height: wide ? 1080 : 1350,
+    shown,
+    columns,
+    perColumn,
+    gap,
+    columnWidth: Math.floor((width - 80 - gap * (columns - 1)) / columns),
+    rowHeight: Math.min(44, Math.floor((wide ? 785 : 1000) / perColumn)),
+  };
+}
 
 function Change({ row }: { row: MonthlyRow }) {
   const [text, tone] = row.new
@@ -55,21 +79,26 @@ function placeColor(place: number) {
 }
 
 /**
- * Monthly ranking for social media (1080×1350): every ranked player in two columns, with
- * the change of place against the previous month, the requirements to enter and the
+ * Monthly ranking for social media, tall or wide (see monthlyLayout): the ranked players
+ * with the change of place against the previous month, the requirements to enter and the
  * month's highlights (Mission 23).
  */
-export async function monthlyRankingImage(data: MonthlyData) {
-  const rows = data.rows.slice(0, PER_COLUMN * 2);
-  const perColumn = Math.max(Math.ceil(rows.length / 2), 1);
-  const height = Math.min(44, Math.floor(1000 / perColumn));
+export async function monthlyRankingImage(
+  data: MonthlyData,
+  format: MonthlyFormat = "tall",
+) {
+  const layout = monthlyLayout(data.rows.length, format);
+  const { perColumn, rowHeight: height } = layout;
+  const rows = data.rows.slice(0, layout.shown);
   const font = Math.round(height * 0.62);
   const [fontData, logo, icons] = await Promise.all([
     brand.font(),
     brand.logo(),
     Promise.all(rows.map((r) => stockIcon(r.main))),
   ]);
-  const columns = [rows.slice(0, perColumn), rows.slice(perColumn)];
+  const columns = Array.from({ length: layout.columns }, (_, c) =>
+    rows.slice(c * perColumn, (c + 1) * perColumn),
+  );
   return new ImageResponse(
     <div
       style={{
@@ -119,11 +148,22 @@ export async function monthlyRankingImage(data: MonthlyData) {
       >
         {data.requirements}
       </div>
-      <div style={{ display: "flex", gap: 24, marginTop: 16, flexGrow: 1 }}>
+      <div
+        style={{
+          display: "flex",
+          gap: layout.gap,
+          marginTop: 16,
+          flexGrow: 1,
+        }}
+      >
         {columns.map((column, c) => (
           <div
             key={c}
-            style={{ display: "flex", flexDirection: "column", width: 488 }}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              width: layout.columnWidth,
+            }}
           >
             {column.map((r, i) => {
               const icon = icons[c * perColumn + i];
@@ -228,8 +268,8 @@ export async function monthlyRankingImage(data: MonthlyData) {
       </div>
     </div>,
     {
-      width: 1080,
-      height: 1350,
+      width: layout.width,
+      height: layout.height,
       fonts: fontData
         ? [{ name: "Display", data: fontData, weight: 800, style: "normal" }]
         : undefined,

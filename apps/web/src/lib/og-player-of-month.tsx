@@ -9,6 +9,9 @@ export type MonthResult = {
   placement: number;
   entrants: number | null;
   seed: number | null;
+  // The bracket's own numbers: placement and seed above are counted among locals only.
+  overall_placement?: number;
+  overall_seed?: number | null;
   upsets: number;
   wins?: Win[];
 };
@@ -48,18 +51,31 @@ function list(items: string[]) {
     : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
 }
 
-/** What the player did at one tournament, in words the community can check. */
+/**
+ * What the player did at one tournament, in words the community can check. When guests
+ * of another country moved the local numbers, it says which ones are local and which are
+ * the bracket's: "de 103" only goes with the bracket's place.
+ */
 export function resultLines(r: MonthResult) {
   const size = r.entrants ? ` de ${r.entrants}` : "";
+  const moved = !!r.overall_placement && r.overall_placement !== r.placement;
   const facts = [];
-  if (r.seed) facts.push(`Era seed ${r.seed}`);
+  if (r.seed)
+    facts.push(
+      r.overall_seed && r.overall_seed !== r.seed
+        ? `Seed ${r.seed} entre los locales (${r.overall_seed} en general)`
+        : `Era seed ${r.seed}`,
+    );
   if (r.upsets)
     facts.push(r.upsets === 1 ? "1 sorpresa" : `${r.upsets} sorpresas`);
   const beaten = (r.wins ?? [])
     .filter((w) => w.tag)
     .map((w) => (w.seed ? `${w.tag} (seed ${w.seed})` : `${w.tag}`));
   return {
-    title: `${r.placement}.º${size} en ${r.tournament}`,
+    title: moved
+      ? `${r.placement}.º entre los locales en ${r.tournament}`
+      : `${r.placement}.º${size} en ${r.tournament}`,
+    overall: moved ? `${r.overall_placement}.º${size} en general` : "",
     facts: facts.join(" · "),
     beaten: beaten.length ? `Le ganó a ${list(beaten)}` : "",
   };
@@ -81,9 +97,12 @@ function Panel({
   const size =
     art && !art.fill && fitArt(art, solo ? 760 : 560, solo ? 760 : height + 30);
   const tag = w.tag ?? "";
-  const crowded = w.results.length > 2;
-  const big = solo ? 42 : crowded ? 27 : 32;
-  const small = solo ? 33 : crowded ? 22 : 26;
+  const lines = w.results.slice(0, 3).map(resultLines);
+  const crowded = lines.length > 2;
+  // Three tournaments, some with the extra line of the bracket's place.
+  const dense = crowded && lines.some((line) => line.overall);
+  const big = solo ? 42 : dense ? 23 : crowded ? 27 : 32;
+  const small = solo ? 33 : dense ? 19 : crowded ? 22 : 26;
   return (
     <div
       style={{
@@ -179,24 +198,35 @@ function Panel({
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: 10,
-            marginTop: 12,
+            gap: dense ? 6 : 10,
+            marginTop: dense ? 6 : 12,
+            // Long lines wrap before the character, which would hide them.
+            width: solo ? 610 : 500,
+            textShadow: `0 0 8px ${brand.slab}`,
           }}
         >
-          {w.results.slice(0, 3).map((r) => {
-            const line = resultLines(r);
+          {lines.map((line, i) => {
             return (
-              <div
-                key={r.tournament}
-                style={{ display: "flex", flexDirection: "column" }}
-              >
+              <div key={i} style={{ display: "flex", flexDirection: "column" }}>
                 <div style={{ display: "flex", fontSize: big }}>
                   {line.title}
                 </div>
+                {line.overall && (
+                  <div
+                    style={{
+                      display: "flex",
+                      fontSize: small,
+                      color: brand.gold,
+                    }}
+                  >
+                    {line.overall}
+                  </div>
+                )}
                 <div
                   style={{ display: "flex", fontSize: small, color: brand.ash }}
                 >
-                  {line.facts}
+                  {/* The number stays next to its word when the line wraps. */}
+                  {line.facts.replace(" sorpresa", " sorpresa")}
                 </div>
                 {line.beaten && (
                   <div
